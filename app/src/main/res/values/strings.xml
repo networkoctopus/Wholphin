@@ -400,6 +400,9 @@
     <string name="mpv_conf">Edit mpv.conf</string>
     <string name="discard_change">Discard changes?</string>
     <string name="subtitle_margin">Margin</string>
+    <string name="prefer_http3">Prefer HTTP/3</string>
+    <string name="prefer_http3_on">Use HTTP/3 when available for Jellyfin requests, artwork, ExoPlayer video, music and theme songs. Changes apply to new requests and playback.</string>
+    <string name="prefer_http3_off">Use standard networking for Jellyfin requests, artwork, ExoPlayer video, music and theme songs.</string>
     <string name="verbose_logging">Verbose logging</string>
     <string name="enter_pin">Enter PIN</string>
     <string name="sign_in_auto">Sign in automatically</string>

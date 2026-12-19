@@ -6,7 +6,8 @@ import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.MostRecentServerProvider
 import com.github.damontecres.wholphin.data.MostRecentServerSharedPreferences
-import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.services.JellyfinAccess
+import com.github.damontecres.wholphin.services.JellyfinTransport
 import com.github.damontecres.wholphin.services.SeerrApi
 import com.github.damontecres.wholphin.util.CoroutineContextApiClientFactory
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -21,7 +22,6 @@ import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.android.androidDevice
-import org.jellyfin.sdk.api.client.util.AuthorizationHeaderBuilder
 import org.jellyfin.sdk.api.okhttp.OkHttpFactory
 import org.jellyfin.sdk.createJellyfin
 import org.jellyfin.sdk.model.ClientInfo
@@ -102,37 +102,16 @@ object AppModule {
     @Provides
     @Singleton
     fun authOkHttpClient(
-        serverRepository: ServerRepository,
+        access: JellyfinAccess,
         @StandardOkHttpClient okHttpClient: OkHttpClient,
-        clientInfo: ClientInfo,
-        deviceInfo: DeviceInfo,
-    ) = okHttpClient
-        .newBuilder()
-        .addInterceptor {
-            val request = it.request()
-            val newRequest =
-                serverRepository.current.value?.user?.accessToken?.let { token ->
-                    request
-                        .newBuilder()
-                        .addHeader(
-                            "Authorization",
-                            AuthorizationHeaderBuilder.buildHeader(
-                                clientName = clientInfo.name,
-                                clientVersion = clientInfo.version,
-                                deviceId = deviceInfo.id,
-                                deviceName = deviceInfo.name,
-                                accessToken = token,
-                            ),
-                        ).build()
-                }
-            it.proceed(newRequest ?: request)
-        }.build()
+    ) = okHttpClient.newBuilder().addInterceptor(access).build()
 
     @Provides
     @Singleton
     fun okHttpFactory(
+        transport: JellyfinTransport,
         @StandardOkHttpClient okHttpClient: OkHttpClient,
-    ) = CoroutineContextApiClientFactory(OkHttpFactory(okHttpClient))
+    ) = CoroutineContextApiClientFactory(OkHttpFactory(okHttpClient), transport = transport)
 
     @Provides
     @Singleton

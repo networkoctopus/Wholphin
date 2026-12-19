@@ -2,13 +2,11 @@ package com.github.damontecres.wholphin.services
 
 import com.github.damontecres.wholphin.data.model.HomePageSettings
 import com.github.damontecres.wholphin.data.model.SeerrPluginSettings
-import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.decodeFromStream
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okio.IOException
 import org.jellyfin.sdk.api.client.ApiClient
@@ -24,7 +22,7 @@ import javax.inject.Singleton
 class ServerPluginApi
     @Inject
     constructor(
-        @param:AuthOkHttpClient private val okHttpClient: OkHttpClient,
+        private val jellyfinGet: JellyfinGetClient,
         private val api: ApiClient,
     ) {
         private fun createUrl(path: String): String? =
@@ -50,10 +48,7 @@ class ServerPluginApi
                         .get()
                         .build()
                 try {
-                    return@withContext okHttpClient
-                        .newCall(request)
-                        .execute()
-                        .use { it.isSuccessful }
+                    jellyfinGet.get(request) { status, _ -> status in 200..299 }
                 } catch (ex: IOException) {
                     Timber.w("Could not connect to server plugin: %s", ex.message)
                     return@withContext false
@@ -69,14 +64,14 @@ class ServerPluginApi
         @OptIn(ExperimentalSerializationApi::class)
         private suspend inline fun <reified T> executeRequest(request: Request): T? =
             withContext(WholphinDispatchers.IO) {
-                okHttpClient.newCall(request).execute().use { res ->
-                    if (res.isSuccessful) {
-                        json.decodeFromStream<T>(res.body.byteStream())
-                    } else if (res.code == 404) {
+                jellyfinGet.get(request) { status, body ->
+                    if (status in 200..299) {
+                        json.decodeFromStream<T>(body.byteStream())
+                    } else if (status == 404) {
                         Timber.w("Plugin 404: %s", request.url.encodedPath)
                         null
                     } else {
-                        throw ApiClientException(res.code.toString() + " " + res.body.string())
+                        throw ApiClientException(status.toString() + " " + body.string())
                     }
                 }
             }

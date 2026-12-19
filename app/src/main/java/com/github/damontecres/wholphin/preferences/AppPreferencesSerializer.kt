@@ -195,6 +195,7 @@ class AppPreferencesSerializer
                             .apply {
                                 enabled = false
                                 videoTunnelingEnabled = false
+                                preferHttp3 = ExperimentalPreference.PreferHttp3.defaultValue
                                 preferAc3Surround = ExperimentalPreference.PreferAc3ForSurround.defaultValue
                                 disableAudioOffload = ExperimentalPreference.DisableAudioOffload.defaultValue
                                 preferDolbyVisionOverHdr10Plus =

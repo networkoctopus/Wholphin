@@ -35,6 +35,7 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.services.AppUpgradeHandler
+import com.github.damontecres.wholphin.services.ArtworkClient
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.DatePlayedInvalidationService
 import com.github.damontecres.wholphin.services.DeviceProfileService
@@ -53,7 +54,6 @@ import com.github.damontecres.wholphin.services.SuggestionsSchedulerService
 import com.github.damontecres.wholphin.services.UpdateChecker
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.UserSwitchListener
-import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.services.tvprovider.TvProviderSchedulerService
 import com.github.damontecres.wholphin.ui.CoilConfig
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
@@ -83,7 +83,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
 import timber.log.Timber
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
@@ -99,9 +98,8 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var userPreferencesService: UserPreferencesService
 
-    @AuthOkHttpClient
     @Inject
-    lateinit var okHttpClient: OkHttpClient
+    lateinit var artworkClient: ArtworkClient
 
     @Inject
     lateinit var navigationManager: NavigationManager
@@ -255,7 +253,7 @@ class MainActivity : AppCompatActivity() {
                             val appPreferences = userPreferences.appPreferences
                             CoilConfig(
                                 prefs = appPreferences,
-                                okHttpClient = okHttpClient,
+                                artworkClient = artworkClient,
                                 debugLogging = false,
                                 enableCache = true,
                             )

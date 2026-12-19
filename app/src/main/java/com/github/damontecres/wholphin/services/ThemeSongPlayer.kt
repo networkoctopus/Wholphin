@@ -6,12 +6,10 @@ import androidx.datastore.core.DataStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.ThemeSongVolume
-import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.services.hilt.IoCoroutineScope
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -27,7 +25,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.audioApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
@@ -45,7 +42,7 @@ class ThemeSongPlayer
     @Inject
     constructor(
         @param:ApplicationContext private val context: Context,
-        @param:AuthOkHttpClient private val authOkHttpClient: OkHttpClient,
+        private val audioDataSourceFactory: AudioDataSourceFactory,
         private val api: ApiClient,
         @param:IoCoroutineScope private val scope: CoroutineScope,
         private val preferences: DataStore<AppPreferences>,
@@ -58,7 +55,7 @@ class ThemeSongPlayer
                 .Builder(context)
                 .setMediaSourceFactory(
                     DefaultMediaSourceFactory(
-                        OkHttpDataSource.Factory(authOkHttpClient),
+                        audioDataSourceFactory,
                     ),
                 ).build()
         }

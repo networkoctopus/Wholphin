@@ -25,8 +25,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.github.damontecres.wholphin.data.RestoredSession
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.services.ArtworkClient
 import com.github.damontecres.wholphin.services.ScreensaverService
-import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.ui.CoilConfig
 import com.github.damontecres.wholphin.ui.components.AppScreensaverContent
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -34,7 +34,6 @@ import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.util.ProvideLocalClock
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
-import okhttp3.OkHttpClient
 import timber.log.Timber
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
@@ -52,9 +51,8 @@ class WholphinDreamService :
     @Inject
     lateinit var preferencesDataStore: DataStore<AppPreferences>
 
-    @AuthOkHttpClient
     @Inject
-    lateinit var okHttpClient: OkHttpClient
+    lateinit var artworkClient: ArtworkClient
 
     private val lifecycleRegistry = LifecycleRegistry(this)
 
@@ -100,7 +98,7 @@ class WholphinDreamService :
                         prefs?.let { prefs ->
                             CoilConfig(
                                 prefs = prefs,
-                                okHttpClient = okHttpClient,
+                                artworkClient = artworkClient,
                                 debugLogging = false,
                                 enableCache = true,
                             )

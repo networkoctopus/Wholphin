@@ -5,7 +5,9 @@ package com.github.damontecres.wholphin.services
 import android.content.Context
 import android.os.Build
 import android.os.Handler
+import android.os.ext.SdkExtensions
 import androidx.annotation.OptIn
+import androidx.annotation.RequiresExtension
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -13,7 +15,7 @@ import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.datasource.HttpEngineDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
@@ -26,13 +28,14 @@ import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.session.MediaSession
+import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.mpv.MpvPlayer
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AssPlaybackMode
+import com.github.damontecres.wholphin.preferences.ExperimentalPreference
 import com.github.damontecres.wholphin.preferences.MediaExtensionStatus
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.get
-import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.util.BitstreamFilter
 import com.github.damontecres.wholphin.util.BitstreamFilteringCodecAdapterFactory
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7Conversion
@@ -49,7 +52,6 @@ import io.github.peerless2012.ass.media.kt.withAssMkvSupport
 import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
 import io.github.peerless2012.ass.media.type.AssRenderType
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.lang.reflect.Constructor
 import javax.inject.Inject
@@ -63,9 +65,35 @@ class PlayerFactory
     @Inject
     constructor(
         @param:ApplicationContext private val context: Context,
-        @param:AuthOkHttpClient private val authOkHttpClient: OkHttpClient,
+        private val audioDataSourceFactory: AudioDataSourceFactory,
+        private val servers: ServerRepository,
+        private val mediaEngine: MediaEngine,
         private val deviceProfileService: DeviceProfileService,
     ) {
+        // Share the connection pool and Alt-Svc state across video plays and seeks.
+        private val videoDataSourceFactory by lazy {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7
+            ) {
+                try {
+                    createHttpEngineFactory()
+                } catch (e: RuntimeException) {
+                    Timber.w("HttpEngine unavailable (%s), using default video networking", e.javaClass.simpleName)
+                    DefaultDataSource.Factory(context)
+                }
+            } else {
+                DefaultDataSource.Factory(context)
+            }
+        }
+
+        @RequiresExtension(extension = Build.VERSION_CODES.S, version = 7)
+        private fun createHttpEngineFactory(): DefaultDataSource.Factory {
+            val engine = mediaEngine.get(servers.currentServer?.url) ?: return DefaultDataSource.Factory(context)
+            val httpFactory = HttpEngineDataSource.Factory(engine) { it.run() }
+            Timber.i("Using HttpEngine for ExoPlayer video (QUIC enabled)")
+            return DefaultDataSource.Factory(context, httpFactory)
+        }
+
         @Volatile
         var currentPlayer: Player? = null
             private set
@@ -120,7 +148,12 @@ class PlayerFactory
                                 MediaExtensionStatus.MES_DISABLED -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
                                 else -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
                             }
-                        val dataSourceFactory = DefaultDataSource.Factory(context)
+                        val dataSourceFactory =
+                            if (ExperimentalPreference.PreferHttp3.getter(appPreferences)) {
+                                videoDataSourceFactory
+                            } else {
+                                DefaultDataSource.Factory(context)
+                            }
                         val extractorsFactory = createExtractorsFactory()
 
                         // Applied outermost so that a profile 7 track is advertised as 8.1 whichever
@@ -218,7 +251,7 @@ class PlayerFactory
                     .setExtensionRendererMode(rendererMode)
             val mediaSourceFactory =
                 DefaultMediaSourceFactory(
-                    OkHttpDataSource.Factory(authOkHttpClient),
+                    audioDataSourceFactory,
                     extractorsFactory,
                 )
             val trackSelector = createTrackSelector(disableAudioOffload = disableAudioOffload)

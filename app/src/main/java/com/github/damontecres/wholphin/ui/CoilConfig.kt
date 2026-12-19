@@ -1,7 +1,6 @@
 package com.github.damontecres.wholphin.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.setSingletonImageLoaderFactory
@@ -10,23 +9,24 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.CacheStrategy
 import coil3.network.ConnectivityChecker
+import coil3.network.NetworkClient
+import coil3.network.NetworkFetcher
 import coil3.network.NetworkRequest
 import coil3.network.NetworkResponse
 import coil3.network.cachecontrol.CacheControlCacheStrategy
-import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.Options
 import coil3.request.crossfade
 import coil3.util.DebugLogger
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.AppPreferences
-import okhttp3.OkHttpClient
+import com.github.damontecres.wholphin.services.ArtworkClient
 import timber.log.Timber
 import kotlin.time.ExperimentalTime
 
 @Composable
 fun CoilConfig(
     prefs: AppPreferences,
-    okHttpClient: OkHttpClient,
+    artworkClient: ArtworkClient,
     debugLogging: Boolean,
     enableCache: Boolean = true,
 ) = CoilConfig(
@@ -38,7 +38,7 @@ fun CoilConfig(
                 it
             }
         },
-    okHttpClient = okHttpClient,
+    artworkClient = artworkClient,
     debugLogging = debugLogging,
     enableCache = enableCache,
 )
@@ -50,27 +50,10 @@ fun CoilConfig(
 @Composable
 fun CoilConfig(
     diskCacheSizeBytes: Long,
-    okHttpClient: OkHttpClient,
+    artworkClient: ArtworkClient,
     debugLogging: Boolean,
     enableCache: Boolean = true,
 ) {
-    val client =
-        remember(okHttpClient, debugLogging) {
-            if (debugLogging) {
-                okHttpClient
-                    .newBuilder()
-                    .addInterceptor {
-                        val start = System.currentTimeMillis()
-                        val req = it.request()
-                        val res = it.proceed(req)
-                        val time = System.currentTimeMillis() - start
-                        Timber.v("${time}ms - ${req.url}")
-                        res
-                    }.build()
-            } else {
-                okHttpClient
-            }
-        }
     setSingletonImageLoaderFactory { ctx ->
         Timber.i("Image diskCacheSizeBytes=$diskCacheSizeBytes")
         ImageLoader
@@ -93,14 +76,31 @@ fun CoilConfig(
             .logger(if (debugLogging) DebugLogger() else null)
             .components {
                 add(
-                    OkHttpNetworkFetcherFactory(
+                    NetworkFetcher.Factory(
                         cacheStrategy = { WholphinCacheStrategy(CacheControlCacheStrategy()) },
-                        callFactory = { client },
+                        networkClient = { if (debugLogging) TimedArtworkClient(artworkClient) else artworkClient },
                         // Disable connectivity checker which may be unreliable for VPNs and/or some versions of Android
                         connectivityChecker = { ConnectivityChecker { true } },
                     ),
                 )
             }.build()
+    }
+}
+
+// Time both transports without logging URLs that may contain credentials.
+@OptIn(ExperimentalCoilApi::class)
+private class TimedArtworkClient(
+    private val delegate: NetworkClient,
+) : NetworkClient {
+    override suspend fun <T> executeRequest(
+        request: NetworkRequest,
+        block: suspend (NetworkResponse) -> T,
+    ): T {
+        val start = android.os.SystemClock.elapsedRealtime()
+        return delegate.executeRequest(request) { response ->
+            Timber.v("Artwork status=%d elapsed=%dms", response.code, android.os.SystemClock.elapsedRealtime() - start)
+            block(response)
+        }
     }
 }
 

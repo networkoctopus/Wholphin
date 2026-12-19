@@ -10,7 +10,6 @@ import com.github.damontecres.wholphin.data.model.ServerUserConfig
 import com.github.damontecres.wholphin.data.model.createGenreDestination
 import com.github.damontecres.wholphin.data.model.createStudioDestination
 import com.github.damontecres.wholphin.preferences.HomePagePreferences
-import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.ui.HomeItemFields
 import com.github.damontecres.wholphin.ui.ProgramItemFields
 import com.github.damontecres.wholphin.ui.components.getGenreImageMap
@@ -38,7 +37,6 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.decodeFromStream
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
@@ -73,7 +71,7 @@ class HomeDataService
     @Inject
     constructor(
         private val api: ApiClient,
-        @param:AuthOkHttpClient private val authOkHttpClient: OkHttpClient,
+        private val jellyfinGet: JellyfinGetClient,
         private val serverRepository: ServerRepository,
         private val latestNextUpService: LatestNextUpService,
         private val imageUrlService: ImageUrlService,
@@ -671,16 +669,16 @@ class HomeDataService
                     .apply {
                         row.headers?.forEach { header(it.key, it.value) }
                     }.build()
-            val response =
-                authOkHttpClient
-                    .newCall(request)
-                    .execute()
-            return response.use {
-                if (!it.isSuccessful) {
-                    throw InvalidStatusException(it.code, null)
+            // Root-relative endpoints may live outside a reverse proxy's Jellyfin base path.
+            require(resolved.scheme == base.scheme && resolved.host == base.host && resolved.port == base.port) {
+                "Custom endpoint must stay on the Jellyfin origin"
+            }
+            return jellyfinGet.get(request) { status, body ->
+                if (status !in 200..299) {
+                    throw InvalidStatusException(status, null)
                 }
                 val queryResult =
-                    HomeSettingsService.jsonParser.decodeFromStream<BaseItemDtoQueryResult>(it.body.byteStream())
+                    HomeSettingsService.jsonParser.decodeFromStream<BaseItemDtoQueryResult>(body.byteStream())
                 Timber.v("Got %s items from custom endpoint", queryResult.items.size)
                 queryResult.items
             }

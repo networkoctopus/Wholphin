@@ -25,6 +25,18 @@ object ExperimentalPreference {
             destination = Destination.Settings(PreferenceScreenOption.EXPERIMENTAL),
         )
 
+    val PreferHttp3 =
+        AppSwitchPreference<AppPreferences>(
+            title = R.string.prefer_http3,
+            defaultValue = false,
+            getter = { it.experimentalPreferences.enabled { preferHttp3 } },
+            setter = { prefs, value ->
+                prefs.updateExperimentalPreferences { preferHttp3 = value }
+            },
+            summaryOn = R.string.prefer_http3_on,
+            summaryOff = R.string.prefer_http3_off,
+        )
+
     val VideoTunneling =
         AppSwitchPreference<AppPreferences>(
             title = R.string.video_tunneling,
@@ -119,6 +131,7 @@ val experimentalPreferences =
                         ExperimentalPreference.DirectPlayInvalidDolbyVision,
                         ExperimentalPreference.PreferAc3ForSurround,
                         ExperimentalPreference.DisableAudioOffload,
+                        ExperimentalPreference.PreferHttp3,
                     ),
             ),
         )
